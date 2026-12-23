@@ -8,9 +8,11 @@ import {
   Users,
   ArrowUpRight,
   X,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { campaignService } from "../../services/mock/campaignService";
+import { campaignService } from "../../services/api/campaignService";
 
 const initialForm = {
   name: "",
@@ -25,16 +27,27 @@ const initialForm = {
 const Campaigns = () => {
   const [campaigns, setCampaigns] = useState([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingCampaignId, setEditingCampaignId] = useState(null);
   const [formData, setFormData] = useState(initialForm);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const loadCampaigns = async () => {
+  const loadCampaigns = async () => {
+    try {
+      setLoading(true);
       const data = await campaignService.getCampaigns();
       setCampaigns(data);
-    };
+    } catch (err) {
+      setError("Unable to load campaigns. Please try again.");
+      console.error("Error loading campaigns:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     loadCampaigns();
   }, []);
 
@@ -49,6 +62,37 @@ const Campaigns = () => {
     setError("");
   };
 
+  const resetForm = () => {
+    setFormData(initialForm);
+    setEditingCampaignId(null);
+    setShowForm(false);
+    setError("");
+  };
+
+  const handleCreate = () => {
+    setEditingCampaignId(null);
+    setFormData(initialForm);
+    setError("");
+    setShowForm(true);
+  };
+
+  const handleEdit = (campaign) => {
+    setEditingCampaignId(campaign.id);
+
+    setFormData({
+      name: campaign.name || "",
+      description: campaign.description || "",
+      industry: campaign.industry || "",
+      location: campaign.location || "",
+      targetBusinesses: (campaign.targetBusinesses || []).join(", "),
+      services: (campaign.services || []).join(", "),
+      portfolioProjects: (campaign.portfolioProjects || []).join(", "),
+    });
+
+    setError("");
+    setShowForm(true);
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -61,7 +105,7 @@ const Campaigns = () => {
       return;
     }
 
-    const newCampaign = await campaignService.createCampaign({
+    const payload = {
       ...formData,
       targetBusinesses: formData.targetBusinesses
         .split(",")
@@ -75,12 +119,44 @@ const Campaigns = () => {
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean),
-    });
+    };
 
-    setCampaigns((previous) => [...previous, newCampaign]);
-    setFormData(initialForm);
-    setShowForm(false);
-    setError("");
+    try {
+      setLoading(true);
+
+      if (editingCampaignId !== null) {
+        await campaignService.updateCampaign(editingCampaignId, payload);
+      } else {
+        await campaignService.createCampaign(payload);
+      }
+
+      await loadCampaigns();
+      resetForm();
+    } catch (err) {
+      console.error("Error saving campaign:", err);
+      setError("Unable to save the campaign. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (campaign) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await campaignService.deleteCampaign(campaign.id);
+
+      setCampaigns((previous) =>
+        previous.filter((item) => item.id !== campaign.id)
+      );
+    } catch (err) {
+      console.error("Error deleting campaign:", err);
+      setError(`Unable to delete "${campaign.name}". Please try again.`);
+    }
   };
 
   return (
@@ -92,10 +168,7 @@ const Campaigns = () => {
           <p>Manage your prospecting campaigns and target markets.</p>
         </div>
 
-        <button
-          className="primary-button"
-          onClick={() => setShowForm(true)}
-        >
+        <button className="primary-button" onClick={handleCreate}>
           <Plus size={17} />
           Create Campaign
         </button>
@@ -122,83 +195,121 @@ const Campaigns = () => {
         </div>
       </div>
 
-      <div className="campaign-list">
-        {campaigns.map((campaign) => (
-          <div className="campaign-card" key={campaign.id}>
+      {error && !showForm && (
+        <div className="form-error">{error}</div>
+      )}
 
-            <div className="campaign-card-header">
-              <div className="campaign-title">
-                <div className="campaign-icon">
-                  <Target size={21} />
+      {campaigns.length === 0 ? (
+        <div className="campaign-empty-state">
+          <Target size={36} />
+          <h3>No campaigns yet</h3>
+          <p>
+            Create your first campaign to start discovering potential clients.
+          </p>
+          <button className="primary-button" onClick={handleCreate}>
+            <Plus size={17} />
+            Create Your First Campaign
+          </button>
+        </div>
+      ) : (
+        <div className="campaign-list">
+          {campaigns.map((campaign) => (
+            <div className="campaign-card" key={campaign.id}>
+
+              <div className="campaign-card-header">
+                <div className="campaign-title">
+                  <div className="campaign-icon">
+                    <Target size={21} />
+                  </div>
+
+                  <div>
+                    <h3>{campaign.name}</h3>
+                    <p>{campaign.description}</p>
+                  </div>
+                </div>
+
+                <span
+                  className={`campaign-status ${
+                    campaign.status === "Active" ? "active" : "draft"
+                  }`}
+                >
+                  {campaign.status}
+                </span>
+              </div>
+
+              <div className="campaign-metadata">
+                <span>
+                  <Building2 size={15} />
+                  {campaign.industry}
+                </span>
+
+                <span>
+                  <MapPin size={15} />
+                  {campaign.location}
+                </span>
+              </div>
+
+              <div className="campaign-metrics">
+                <div>
+                  <strong>{campaign.companiesDiscovered}</strong>
+                  <span>Companies</span>
                 </div>
 
                 <div>
-                  <h3>{campaign.name}</h3>
-                  <p>{campaign.description}</p>
+                  <strong>{campaign.qualifiedOpportunities}</strong>
+                  <span>Qualified</span>
+                </div>
+
+                <div>
+                  <strong>{campaign.contactsIdentified}</strong>
+                  <span>Contacts</span>
+                </div>
+
+                <div>
+                  <strong>{campaign.outreachPending}</strong>
+                  <span>Pending outreach</span>
                 </div>
               </div>
 
-              <span
-                className={`campaign-status ${
-                  campaign.status === "Active" ? "active" : "draft"
-                }`}
-              >
-                {campaign.status}
-              </span>
-            </div>
+              <div className="campaign-card-footer">
+                <span>
+                  <Users size={14} />
+                  {campaign.targetBusinesses.length} target business types
+                </span>
 
-            <div className="campaign-metadata">
-              <span>
-                <Building2 size={15} />
-                {campaign.industry}
-              </span>
+                <div className="campaign-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => handleEdit(campaign)}
+                  >
+                    <Pencil size={14} />
+                    Edit
+                  </button>
 
-              <span>
-                <MapPin size={15} />
-                {campaign.location}
-              </span>
-            </div>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => handleDelete(campaign)}
+                  >
+                    <Trash2 size={14} />
+                    Delete
+                  </button>
 
-            <div className="campaign-metrics">
-              <div>
-                <strong>{campaign.companiesDiscovered}</strong>
-                <span>Companies</span>
+                  <button
+                    className="view-campaign-button"
+                    onClick={() => navigate(`/campaigns/${campaign.id}`)}
+                  >
+                    View Campaign
+                    <ArrowUpRight size={15} />
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <strong>{campaign.qualifiedOpportunities}</strong>
-                <span>Qualified</span>
-              </div>
-
-              <div>
-                <strong>{campaign.contactsIdentified}</strong>
-                <span>Contacts</span>
-              </div>
-
-              <div>
-                <strong>{campaign.outreachPending}</strong>
-                <span>Pending outreach</span>
-              </div>
             </div>
-
-            <div className="campaign-card-footer">
-              <span>
-                <Users size={14} />
-                {campaign.targetBusinesses.length} target business types
-              </span>
-
-              <button
-                className="view-campaign-button"
-                onClick={() => navigate(`/campaigns/${campaign.id}`)}
-                >
-                View Campaign
-                <ArrowUpRight size={15} />
-                </button>
-            </div>
-
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {showForm && (
         <div className="modal-overlay">
@@ -206,13 +317,22 @@ const Campaigns = () => {
 
             <div className="modal-header">
               <div>
-                <h2>Create Campaign</h2>
-                <p>Define the businesses you want ClientPilot to find.</p>
+                <h2>
+                  {editingCampaignId !== null
+                    ? "Edit Campaign"
+                    : "Create Campaign"}
+                </h2>
+
+                <p>
+                  {editingCampaignId !== null
+                    ? "Update your campaign information."
+                    : "Define the businesses you want ClientPilot to find."}
+                </p>
               </div>
 
               <button
                 className="modal-close"
-                onClick={() => setShowForm(false)}
+                onClick={resetForm}
                 type="button"
               >
                 <X size={20} />
@@ -309,14 +429,28 @@ const Campaigns = () => {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowForm(false)}
+                  onClick={resetForm}
+                  disabled={loading}
                 >
                   Cancel
                 </button>
 
-                <button type="submit" className="primary-button">
-                  <Plus size={16} />
-                  Save Campaign
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={loading}
+                >
+                  {editingCampaignId !== null ? (
+                    <>
+                      <Pencil size={16} />
+                      {loading ? "Updating..." : "Save Changes"}
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={16} />
+                      {loading ? "Saving..." : "Save Campaign"}
+                    </>
+                  )}
                 </button>
               </div>
             </form>
@@ -324,6 +458,7 @@ const Campaigns = () => {
           </div>
         </div>
       )}
+
     </div>
   );
 };

@@ -1,0 +1,37 @@
+Your client acquisition workflow:
+
+1. Find prospective education clients:   
+   Discover academies, tutoring centres, private schools and other education businesses that might need custom software.
+
+2. Research each organization:   
+   Investigate its website, services, educational programmes and publicly visible operations.
+
+3. Identify potential software opportunities:   
+   For example, an academy offering multiple courses and assessments might benefit from a centralized examination and student progress platform. This is a hypothesis to investigate, not an assumed requirement.
+
+4. Match opportunities with your experience:   
+   Use your Gem Kids Academy work as evidence, including the parent portal, Gem AI Chatbot, exam module and gamified quiz platform.
+
+5. Prepare personalized messages:   
+   The agent drafts emails or other appropriate outreach messages explaining why you are contacting that organization and how your experience might be relevant.
+
+6. Help you convert prospects into clients:   
+   You review messages, approve outreach, manage replies, follow up and pursue potential contracts.
+
+
+-------------------------
+
+
+What you will see on your dashboard
+I envisage a central dashboard where you can see:
+Tool				Purpose
+Company Discovery		Find potential education clients
+Company Research		Understand each organization's activities
+Opportunity Identification	Identify possible software requirements
+Lead Qualification		Prioritize promising organizations
+Contact Discovery		Find relevant owners, directors or managers
+AI Message Writer		Prepare personalized outreach
+Follow-up Manager		Track conversations and follow-ups
+Client Pipeline                 Track prospects through to contracts 
+
+	

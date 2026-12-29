@@ -10,8 +10,12 @@ export const CampaignProvider = ({ children }) => {
 
   useEffect(() => {
     const loadCampaigns = async () => {
-      const data = await campaignService.getCampaigns();
-      setCampaigns(data);
+     const data = await campaignService.getCampaigns();
+
+    console.log("Campaign API returned:", data);
+    console.log("Number of campaigns:", data.length);
+
+    setCampaigns(data);
     };
 
     loadCampaigns();

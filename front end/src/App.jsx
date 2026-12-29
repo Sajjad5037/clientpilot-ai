@@ -3,8 +3,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import MainLayout from "./components/layout/MainLayout";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
-
-import Login from "./pages/Login/Login";
+import Login from "./pages/login/Login";
 
 import Dashboard from "./pages/Dashboard/Dashboard";
 import Campaigns from "./pages/Campaigns/Campaigns";

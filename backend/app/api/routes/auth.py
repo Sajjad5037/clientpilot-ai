@@ -44,8 +44,12 @@ def login(payload: LoginRequest, response: Response):
         value=session_token,
         max_age=SESSION_MAX_AGE,
         httponly=True,
-        secure=True,
-        samesite="none",
+        secure=settings.ENVIRONMENT == "production",
+        samesite=(
+            "none"
+            if settings.ENVIRONMENT == "production"
+            else "lax"
+        ),
         path="/",
     )
 

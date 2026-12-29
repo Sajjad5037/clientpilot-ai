@@ -25,6 +25,7 @@ const OutreachDetails = () => {
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     const loadDraft = async () => {
@@ -89,6 +90,32 @@ const approveDraft = async () => {
       error.response?.data?.detail ||
       "Failed to approve draft."
     );
+  }
+};
+const sendEmail = async () => {
+  try {
+    setSending(true);
+    setMessage("");
+
+    const response = await outreachService.sendDraft(id);
+
+    setDraft((prev) => ({
+      ...prev,
+      status: response.status,
+    }));
+
+    setMessage("Email sent successfully through Gmail.");
+
+  } catch (error) {
+    console.error("Failed to send outreach email:", error);
+
+    setMessage(
+      error.response?.data?.detail ||
+      "Failed to send email. Please try again."
+    );
+
+  } finally {
+    setSending(false);
   }
 };
 
@@ -281,16 +308,26 @@ const rejectDraft = async () => {
         </div>
 
         {isApproved ? (
-          <div className="approval-result approved-result">
-            <CheckCircle2 size={19} />
-            <div>
-              <strong>Draft approved</strong>
-              <p>
-                This draft is approved but has not been sent.
-                Sending will require a separate action.
-              </p>
+          <>
+            <div className="approval-result approved-result">
+              <CheckCircle2 size={19} />
+              <div>
+                <strong>Draft approved</strong>
+                <p>
+                  This draft is approved and ready to send.
+                </p>
+              </div>
             </div>
-          </div>
+
+            <button
+              className="approve-button"
+              onClick={sendEmail}
+              disabled={sending}
+            >
+              <Mail size={16} />
+              {sending ? "Sending..." : "Send Email"}
+            </button>
+          </>
         ) : isRejected ? (
           <div className="approval-result rejected-result">
             <XCircle size={19} />
@@ -305,10 +342,10 @@ const rejectDraft = async () => {
           <div className="approval-result approved-result">
             <CheckCircle2 size={19} />
             <div>
-              <strong>Message marked as sent</strong>
-              <p>
-                This is a demonstration status only.
-              </p>
+              <strong>Email sent successfully</strong>
+                <p>
+                  This message has been sent through your connected Gmail account.
+                </p>
             </div>
           </div>
         ) : (
@@ -335,8 +372,7 @@ const rejectDraft = async () => {
 
         <p className="approval-disclaimer">
           <ShieldCheck size={13} />
-          Approval does not send an email. No external communication
-          takes place in this demonstration.
+          Emails are sent only when you explicitly select Send Email.
         </p>
 
       </div>

@@ -1,5 +1,9 @@
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import {
+  getGmailStatus,
+  connectGmail,
+  disconnectGmail,
+} from "../../services/api/gmailService";
 import {
   Settings as SettingsIcon,
   Building2,
@@ -14,6 +18,26 @@ import {
 } from "lucide-react";
 
 const Settings = () => {
+  const [gmailStatus, setGmailStatus] = useState({
+    connected: false,
+    email_address: null,
+  });
+
+  const [gmailLoading, setGmailLoading] = useState(true);
+  useEffect(() => {
+    const loadGmailStatus = async () => {
+      try {
+        const status = await getGmailStatus();
+        setGmailStatus(status);
+      } catch (error) {
+        console.error("Failed to load Gmail status:", error);
+      } finally {
+        setGmailLoading(false);
+      }
+    };
+
+    loadGmailStatus();
+  }, []);
   const [activeTab, setActiveTab] = useState("workspace");
   const [showKey, setShowKey] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -242,10 +266,51 @@ const Settings = () => {
             </section>
           )}
 
+          
           {activeTab === "integrations" && (
             <section className="dashboard-panel settings-panel">
               <h2>External Integrations</h2>
               <p>Manage the services ClientPilot will use.</p>
+
+              {/* Gmail Integration */}
+              <div className="integration-row">
+                <div>
+                  <strong>Gmail</strong>
+                  <p>Connect your Gmail account to send emails through ClientPilot.</p>
+
+                  {gmailStatus.connected && (
+                    <p>{gmailStatus.email_address}</p>
+                  )}
+                </div>
+
+                {gmailLoading ? (
+                  <span className="integration-status">Checking...</span>
+                ) : gmailStatus.connected ? (
+                  <button
+                    className="secondary-button"
+                    onClick={async () => {
+                      try {
+                        await disconnectGmail();
+                        setGmailStatus({
+                          connected: false,
+                          email_address: null,
+                        });
+                      } catch (error) {
+                        console.error("Failed to disconnect Gmail:", error);
+                      }
+                    }}
+                  >
+                    Disconnect
+                  </button>
+                ) : (
+                  <button
+                    className="primary-button"
+                    onClick={connectGmail}
+                  >
+                    Connect Gmail
+                  </button>
+                )}
+              </div>
 
               {[
                 ["Apollo", "Company and contact discovery"],
@@ -265,6 +330,7 @@ const Settings = () => {
               ))}
             </section>
           )}
+
 
           {activeTab === "agents" && (
             <section className="dashboard-panel settings-panel">

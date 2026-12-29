@@ -23,6 +23,13 @@ export const outreachService = {
 
     return response.data;
   },
+  async sendDraft(id) {
+    const response = await apiClient.post(
+      `/api/outreach/drafts/${id}/send`
+    );
+
+    return response.data;
+  },
 
   async getDrafts() {
     const response = await apiClient.get("/api/outreach/drafts");

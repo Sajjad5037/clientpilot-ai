@@ -2,6 +2,10 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import MainLayout from "./components/layout/MainLayout";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+
+import Login from "./pages/Login/Login";
+
 import Dashboard from "./pages/Dashboard/Dashboard";
 import Campaigns from "./pages/Campaigns/Campaigns";
 import CampaignDetails from "./pages/Campaigns/CampaignDetails";
@@ -22,27 +26,35 @@ const App = () => {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<Dashboard />} />
+        {/* Public login page */}
+        <Route path="/login" element={<Login />} />
 
-          <Route path="/campaigns/:id" element={<CampaignDetails />} />
-          <Route path="/campaigns" element={<Campaigns />} />
+        {/* Protected application */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<Dashboard />} />
 
-          <Route path="/companies/:id" element={<CompanyDetails />} />
-          <Route path="/companies" element={<Companies />} />
-          <Route path="/research/:id" element={<ResearchRunDetails />} />
-          <Route path="/research" element={<Research />} />
-          <Route path="/research" element={<Research />} />
-          <Route path="/contacts/:id" element={<ContactDetails />} />
-          <Route path="/contacts" element={<Contacts />} />
-          <Route path="/contacts" element={<Contacts />} />
-          <Route path="/outreach/:id" element={<OutreachDetails />} />
-          <Route path="/outreach" element={<Outreach />} />
-          <Route path="/outreach" element={<Outreach />} />
-          <Route path="/pipeline" element={<Pipeline />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/agent-activity" element={<AgentActivity />} />
-          <Route path="/agent-activity/:id" element={<ExecutionDetails />} />
+            <Route path="/campaigns/:id" element={<CampaignDetails />} />
+            <Route path="/campaigns" element={<Campaigns />} />
+
+            <Route path="/companies/:id" element={<CompanyDetails />} />
+            <Route path="/companies" element={<Companies />} />
+
+            <Route path="/research/:id" element={<ResearchRunDetails />} />
+            <Route path="/research" element={<Research />} />
+
+            <Route path="/contacts/:id" element={<ContactDetails />} />
+            <Route path="/contacts" element={<Contacts />} />
+
+            <Route path="/outreach/:id" element={<OutreachDetails />} />
+            <Route path="/outreach" element={<Outreach />} />
+
+            <Route path="/pipeline" element={<Pipeline />} />
+
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/agent-activity" element={<AgentActivity />} />
+            <Route path="/agent-activity/:id" element={<ExecutionDetails />} />
+          </Route>
         </Route>
       </Routes>
     </BrowserRouter>

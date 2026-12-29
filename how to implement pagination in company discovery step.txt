@@ -1,0 +1,91 @@
+## ClientPilot AI — Company Discovery Implementation Context
+
+### Current implementation
+
+Company Discovery is integrated with the Prospeo API.
+
+The backend implementation is distributed across three files:
+
+1. `backend/app/services/discovery_service.py`
+2. `backend/app/api/routes/discovery.py`
+3. `backend/app/services/prospeo_client.py`
+
+The discovery endpoint is:
+
+`POST /api/campaigns/{campaign_id}/discover`
+
+It accepts:
+- `page`: pagination page number, defaulting to 1.
+- `dry_run`: whether to execute without saving results.
+
+### Current workflow
+
+1. Retrieve the campaign from the database.
+2. Build Prospeo search filters using campaign configuration.
+3. Send one company-search request to Prospeo.
+4. Receive the search results.
+5. Process the returned companies.
+6. Check for existing companies using Prospeo company ID and domain.
+7. Save new companies.
+8. Create campaign-company associations where they don't already exist.
+9. Record execution metrics and logs.
+
+### Discovery filters
+
+The current implementation derives:
+- Company location from the campaign geography.
+- Company keywords from `target_businesses`.
+- Company industries from predefined education and training categories.
+
+For the UK campaign, the filters include:
+- United Kingdom
+- Private Academies
+- Tutoring Centres
+- Exam Preparation Providers
+- Online Education Providers
+
+### Current limitation
+
+The endpoint currently makes only one Prospeo API request per execution.
+
+Although it accepts a `page` parameter, it does not automatically iterate through multiple pages.
+
+During testing, Prospeo returned eight companies:
+- 8 companies received.
+- 4 new companies saved.
+- 4 existing companies skipped.
+- 8 campaign associations created.
+
+This was expected under the initial implementation. The intention was to complete and validate the full ClientPilot AI workflow first, then return to implement pagination and batch discovery.
+
+### Future enhancement: Batch discovery of 25 companies
+
+Implement proper pagination so the Company Discovery Agent can retrieve companies in batches of 25.
+
+The enhancement should:
+
+1. Request results from Prospeo using pagination.
+2. Continue requesting pages until the target batch size of 25 is reached or Prospeo has no more results.
+3. Handle partial final pages correctly.
+4. Avoid duplicate company records using Prospeo company IDs and domains.
+5. Avoid duplicate campaign-company associations.
+6. Track the number of companies received, saved, skipped and associated.
+7. Record page-level execution information and handle API failures safely.
+8. Respect Prospeo API pagination limits, rate limits and available result counts.
+
+Important: Inspect `prospeo_client.py` and its actual response structure before implementing pagination. Do not assume the API's page-size parameter or pagination metadata.
+
+### Current development decision
+
+Do not interrupt the current end-to-end testing to implement pagination.
+
+Continue testing the existing workflow with the eight discovered companies:
+
+1. Company Research Agent.
+2. Opportunity Analysis Agent.
+3. Qualification Agent.
+4. Contact Discovery.
+
+After validating these stages, return to Company Discovery and implement the 25-company batch pagination enhancement.
+
+Preserve the existing duplicate-prevention logic and campaign association structure wherever possible.

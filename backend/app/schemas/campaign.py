@@ -26,3 +26,10 @@ class CampaignResponse(CampaignBase):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class CompanyEligibilityUpdate(BaseModel):
+    eligibility_status: str = Field(
+        pattern="^(Eligible|Ineligible)$"
+    )
+    ineligibility_reason: str | None = None

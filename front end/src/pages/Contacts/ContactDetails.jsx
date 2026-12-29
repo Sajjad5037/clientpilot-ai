@@ -12,32 +12,52 @@ import {
   Briefcase,
   ShieldCheck,
   Database,
-  Target,
   ExternalLink,
   MessageSquare,
+  Globe,
 } from "lucide-react";
 
-import { contactService } from "../../services/mock/contactService";
+import { contactService } from "../../services/api/contactService";
 
 const ContactDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [contact, setContact] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     const loadContact = async () => {
-      const data = await contactService.getContactById(id);
-      setContact(data);
+      try {
+        setLoading(true);
+        setError("");
+
+        const data = await contactService.getContactById(id);
+        setContact(data);
+      } catch (err) {
+        console.error("Failed to load contact:", err);
+        setError("Unable to load contact information.");
+      } finally {
+        setLoading(false);
+      }
     };
 
     loadContact();
   }, [id]);
 
-  if (!contact) {
+  if (loading) {
     return (
       <div className="dashboard-panel">
-        <h2>Contact not found</h2>
+        <h2>Loading contact...</h2>
+      </div>
+    );
+  }
+
+  if (error || !contact) {
+    return (
+      <div className="dashboard-panel">
+        <h2>{error || "Contact not found"}</h2>
 
         <button
           className="secondary-button"
@@ -49,12 +69,12 @@ const ContactDetails = () => {
     );
   }
 
-  const fullName = `${contact.firstName} ${contact.lastName}`;
+  const fullName = contact.fullName;
+  const initials = `${contact.firstName[0] || ""}${contact.lastName[0] || ""}`;
+  const emailVerified = contact.emailStatus === "VERIFIED";
 
   return (
     <div className="contact-details-page">
-
-      {/* Back navigation */}
 
       <button
         className="back-button"
@@ -64,56 +84,43 @@ const ContactDetails = () => {
         Back to Contacts
       </button>
 
-      {/* Contact heading */}
-
       <div className="contact-profile-header">
         <div className="contact-profile-identity">
 
           <div className="contact-profile-avatar">
-            {contact.firstName[0]}
-            {contact.lastName[0]}
+            {initials}
           </div>
 
           <div>
             <h1>{fullName}</h1>
-            <p>{contact.jobTitle}</p>
+            <p>{contact.jobTitle || "Job title unavailable"}</p>
 
             <div className="contact-profile-meta">
               <span>
                 <Building2 size={13} />
-                {contact.company}
+                {contact.company || "Company unavailable"}
               </span>
 
               <span>
                 <MapPin size={13} />
-                {contact.location}
+                {contact.location || "Location unavailable"}
               </span>
             </div>
           </div>
         </div>
 
         <span className={`status-badge ${
-          contact.emailStatus === "Verified"
+          emailVerified
             ? "status-qualified"
             : "status-researching"
         }`}>
-          {contact.emailStatus} Email
+          {emailVerified ? "Verified Email" : "Email Unavailable"}
         </span>
       </div>
 
-      {/* Demonstration notice */}
-
-      <div className="simulation-notice">
-        <ShieldCheck size={16} />
-        This is a demonstration contact profile. Contact information
-        and verification statuses are simulated and have not been independently verified.
-      </div>
-
-      {/* Profile layout */}
-
       <div className="contact-profile-grid">
 
-        {/* Contact information */}
+        {/* Contact Information */}
 
         <div className="dashboard-panel">
           <div className="panel-heading">
@@ -135,7 +142,9 @@ const ContactDetails = () => {
               <div>
                 <span>Email Address</span>
                 <strong>{contact.email || "Not available"}</strong>
-                <small>{contact.emailStatus}</small>
+                <small>
+                  {emailVerified ? "Verified" : "Unavailable"}
+                </small>
               </div>
             </div>
 
@@ -146,7 +155,7 @@ const ContactDetails = () => {
 
               <div>
                 <span>Phone Number</span>
-                <strong>{contact.phone || "Not available"}</strong>
+                <strong>Not available</strong>
               </div>
             </div>
 
@@ -157,7 +166,7 @@ const ContactDetails = () => {
 
               <div>
                 <span>Job Title</span>
-                <strong>{contact.jobTitle}</strong>
+                <strong>{contact.jobTitle || "Not available"}</strong>
               </div>
             </div>
 
@@ -168,14 +177,35 @@ const ContactDetails = () => {
 
               <div>
                 <span>Location</span>
-                <strong>{contact.location}</strong>
+                <strong>{contact.location || "Not available"}</strong>
+              </div>
+            </div>
+
+            <div className="contact-information-item">
+              <div className="contact-information-icon">
+
+              </div>
+
+              <div>
+                <span>LinkedIn Profile</span>
+                {contact.linkedinUrl ? (
+                  <a
+                    href={contact.linkedinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View LinkedIn Profile
+                  </a>
+                ) : (
+                  <strong>Not available</strong>
+                )}
               </div>
             </div>
 
           </div>
         </div>
 
-        {/* Company information */}
+        {/* Company Information */}
 
         <div className="dashboard-panel">
           <div className="panel-heading">
@@ -195,24 +225,40 @@ const ContactDetails = () => {
 
             <div>
               <strong>{contact.company}</strong>
-              <span>{contact.location}</span>
+              <span>{contact.location || "Location unavailable"}</span>
               <span>Company ID: {contact.companyId}</span>
             </div>
 
           </div>
 
+          <div className="contact-information-item">
+            <div className="contact-information-icon">
+              <Globe size={17} />
+            </div>
+
+            <div>
+              <span>Company Website</span>
+              {contact.website ? (
+                <a
+                  href={contact.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Visit Website
+                </a>
+              ) : (
+                <strong>Not available</strong>
+              )}
+            </div>
+          </div>
+
           <div className="company-contact-role">
             <span>Contact classification</span>
-
-            <strong>
-              {contact.decisionMaker
-                ? "Decision-maker"
-                : "General contact"}
-            </strong>
+            <strong>Not classified</strong>
           </div>
         </div>
 
-        {/* Data provenance */}
+        {/* Data Provenance */}
 
         <div className="dashboard-panel">
           <div className="panel-heading">
@@ -244,25 +290,27 @@ const ContactDetails = () => {
 
               <div>
                 <span>Email Verification</span>
-                <strong>{contact.emailStatus}</strong>
+                <strong>
+                  {emailVerified ? "Verified" : "Unavailable"}
+                </strong>
               </div>
             </div>
 
             <div className="contact-information-item">
               <div className="contact-information-icon">
-                <Target size={17} />
+                <Building2 size={17} />
               </div>
 
               <div>
-                <span>Decision-maker</span>
-                <strong>{contact.decisionMaker ? "Yes" : "No"}</strong>
+                <span>Campaign ID</span>
+                <strong>{contact.campaignId}</strong>
               </div>
             </div>
 
           </div>
         </div>
 
-        {/* Outreach history */}
+        {/* Outreach History */}
 
         <div className="dashboard-panel">
           <div className="panel-heading">
@@ -288,14 +336,12 @@ const ContactDetails = () => {
 
       </div>
 
-      {/* Future action */}
-
       <div className="contact-profile-footer">
         <div>
           <strong>Ready to engage this contact?</strong>
           <p>
             The Outreach workspace will eventually allow you to
-            prepare personalised messages for this decision-maker.
+            prepare personalised messages for this contact.
           </p>
         </div>
 

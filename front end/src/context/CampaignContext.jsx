@@ -1,6 +1,6 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { campaignService } from "../services/mock/campaignService";
+import { campaignService } from "../services/api/campaignService";
 
 const CampaignContext = createContext(null);
 
@@ -16,7 +16,7 @@ export const CampaignProvider = ({ children }) => {
 
     loadCampaigns();
   }, []);
-
+  console.log("CampaignContext campaigns:", campaigns);
   const selectedCampaign =
     selectedCampaignId === "all"
       ? null

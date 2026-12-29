@@ -13,16 +13,18 @@ import {
   Phone,
 } from "lucide-react";
 
-import { contactService } from "../../services/mock/contactService";
-
+import { contactService } from "../../services/api/contactService";
+import { outreachService } from "../../services/api/outreachService";
 const Contacts = () => {
   const navigate = useNavigate();
 
   const [contacts, setContacts] = useState([]);
+  const [generatingContactId, setGeneratingContactId] = useState(null);
   const [stats, setStats] = useState({
     total: 0,
     decisionMakers: 0,
     verifiedEmails: 0,
+    manuallyVerifiedEmails: 0,
     companiesCovered: 0,
   });
 
@@ -30,7 +32,8 @@ const Contacts = () => {
   const [statusFilter, setStatusFilter] = useState("All");
 
   useEffect(() => {
-    const loadContacts = async () => {
+  const loadContacts = async () => {
+    try {
       const [contactsData, statsData] = await Promise.all([
         contactService.getContacts(),
         contactService.getContactStats(),
@@ -38,18 +41,44 @@ const Contacts = () => {
 
       setContacts(contactsData);
       setStats(statsData);
-    };
+    } catch (error) {
+      console.error("Failed to load contacts:", error);
+    }
+  };
 
-    loadContacts();
-  }, []);
+  loadContacts();
+}, []);
+const handleGenerateOutreach = async (contact) => {
+  try {
+    setGeneratingContactId(contact.id);
+
+    const response = await outreachService.generateOutreach(
+      contact.campaignId,
+      contact.campaignCompanyId,
+      contact.id
+    );
+
+    if (response.success) {
+      alert("Outreach draft generated successfully!");
+    }
+  } catch (error) {
+    console.error("Failed to generate outreach:", error);
+
+    alert(
+      error.response?.data?.detail ||
+      "Failed to generate outreach draft. Please try again."
+    );
+  } finally {
+    setGeneratingContactId(null);
+  }
+};
 
   const filteredContacts = useMemo(() => {
     return contacts.filter((contact) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch = [
-        contact.firstName,
-        contact.lastName,
+        contact.fullName,
         contact.jobTitle,
         contact.company,
         contact.email,
@@ -95,6 +124,11 @@ const Contacts = () => {
           <span>Verified Emails</span>
           <strong>{stats.verifiedEmails}</strong>
         </div>
+        <div className="stat-card">
+          <div className="stat-card-icon"><MailCheck size={20} /></div>
+          <span>Manually Verified Emails</span>
+          <strong>{stats.manuallyVerifiedEmails}</strong>
+        </div>
 
         <div className="stat-card">
           <div className="stat-card-icon"><Building2 size={20} /></div>
@@ -120,8 +154,8 @@ const Contacts = () => {
             onChange={(event) => setStatusFilter(event.target.value)}
           >
             <option value="All">All email statuses</option>
-            <option value="Verified">Verified</option>
-            <option value="Unverified">Unverified</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="UNAVAILABLE">Unavailable</option>
           </select>
         </div>
 
@@ -145,13 +179,13 @@ const Contacts = () => {
                   <td>
                     <div className="contact-identity">
                       <div className="contact-avatar">
-                        {contact.firstName[0]}
-                        {contact.lastName[0]}
+                        {contact.firstName[0] || ""}
+                        {contact.lastName[0] || ""}
                       </div>
 
                       <div>
                         <strong>
-                          {contact.firstName} {contact.lastName}
+                          {contact.fullName}
                         </strong>
                         <span>{contact.jobTitle}</span>
                       </div>
@@ -163,17 +197,19 @@ const Contacts = () => {
                   <td>
                     <span className="contact-email">
                       <Mail size={13} />
-                      {contact.email}
+                      {contact.email || "Not available"}
                     </span>
                   </td>
 
                   <td>
                     <span className={`status-badge ${
-                      contact.emailStatus === "Verified"
+                      ["VERIFIED", "MANUALLY VERIFIED"].includes(
+                        (contact.emailStatus || "").toUpperCase()
+                      )
                         ? "status-qualified"
                         : "status-researching"
                     }`}>
-                      {contact.emailStatus}
+                      {contact.emailStatus || "Unavailable"}
                     </span>
                   </td>
 
@@ -193,13 +229,26 @@ const Contacts = () => {
                   </td>
 
                   <td>
-                    <button
-                      className="contact-view-button"
-                      onClick={() => navigate(`/contacts/${contact.id}`)}
-                    >
-                      <Eye size={14} />
-                      View
-                    </button>
+                    <div className="contact-actions">
+                      <button
+                        className="contact-view-button"
+                        onClick={() => navigate(`/contacts/${contact.id}`)}
+                      >
+                        <Eye size={14} />
+                        View
+                      </button>
+
+                      <button
+                        className="contact-view-button"
+                        onClick={() => handleGenerateOutreach(contact)}
+                        disabled={generatingContactId === contact.id}
+                      >
+                        <Mail size={14} />
+                        {generatingContactId === contact.id
+                          ? "Generating..."
+                          : "Generate Outreach"}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

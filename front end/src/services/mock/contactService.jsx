@@ -21,7 +21,8 @@ export const contactService = {
         (contact) => contact.decisionMaker
       ).length,
       verifiedEmails: contacts.filter(
-        (contact) => contact.emailStatus === "Verified"
+        (contact) =>
+          (contact.emailStatus || "").trim().toUpperCase() === "VERIFIED"
       ).length,
       companiesCovered: new Set(
         contacts.map((contact) => contact.companyId)

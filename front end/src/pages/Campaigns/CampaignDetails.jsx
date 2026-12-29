@@ -12,7 +12,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import { campaignService } from "../../services/mock/campaignService";
+import { campaignService } from "../../services/api/campaignService";
 
 const CampaignDetails = () => {
   const { id } = useParams();

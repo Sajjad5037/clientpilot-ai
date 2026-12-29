@@ -40,6 +40,10 @@ export const campaignService = {
     const response = await apiClient.get("/api/campaigns/");
     return response.data.map(mapCampaign);
   },
+  async getPortfolioProjects() {
+    const response = await apiClient.get("/api/portfolio/projects");
+    return response.data;
+  },
 
   async getCampaignById(id) {
     const response = await apiClient.get(`/api/campaigns/${id}`);

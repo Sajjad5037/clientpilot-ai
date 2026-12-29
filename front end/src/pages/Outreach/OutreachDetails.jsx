@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { outreachService } from "../../services/mock/outreachService";
+import { outreachService } from "../../services/api/outreachService";
 
 const OutreachDetails = () => {
   const { id } = useParams();
@@ -41,38 +41,79 @@ const OutreachDetails = () => {
   }, [id]);
 
   const saveDraft = async () => {
+  try {
     setSaving(true);
     setMessage("");
 
-    const updated = await outreachService.updateDraft(id, {
+    const response = await outreachService.updateDraft(id, {
       subject,
       body,
     });
 
-    setDraft(updated);
-    setSaving(false);
-    setMessage("Draft saved successfully.");
-  };
+    setDraft((prev) => ({
+      ...prev,
+      ...response.draft,
+    }));
 
-  const approveDraft = async () => {
-    const updated = await outreachService.updateDraft(id, {
+    setMessage("Draft saved successfully.");
+  } catch (error) {
+    console.error("Failed to save draft:", error);
+    setMessage(
+      error.response?.data?.detail ||
+      "Failed to save draft. Please try again."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
+const approveDraft = async () => {
+  try {
+    setMessage("");
+
+    const response = await outreachService.updateDraft(id, {
       subject,
       body,
       status: "Approved",
     });
 
-    setDraft(updated);
-    setMessage("Draft approved. It has not been sent.");
-  };
+    setDraft((prev) => ({
+      ...prev,
+      ...response.draft,
+    }));
 
-  const rejectDraft = async () => {
-    const updated = await outreachService.updateDraft(id, {
+    setMessage("Draft approved. It has not been sent.");
+  } catch (error) {
+    console.error("Failed to approve draft:", error);
+    setMessage(
+      error.response?.data?.detail ||
+      "Failed to approve draft."
+    );
+  }
+};
+
+const rejectDraft = async () => {
+  try {
+    setMessage("");
+
+    const response = await outreachService.updateDraft(id, {
       status: "Rejected",
     });
 
-    setDraft(updated);
+    setDraft((prev) => ({
+      ...prev,
+      ...response.draft,
+    }));
+
     setMessage("Draft rejected.");
-  };
+  } catch (error) {
+    console.error("Failed to reject draft:", error);
+    setMessage(
+      error.response?.data?.detail ||
+      "Failed to reject draft."
+    );
+  }
+};
 
   if (!draft) {
     return (

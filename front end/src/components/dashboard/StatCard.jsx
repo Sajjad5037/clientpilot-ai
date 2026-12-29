@@ -1,11 +1,5 @@
 
-import {
-  Building2,
-  Target,
-  Users,
-  Mail,
-  TrendingUp,
-} from "lucide-react";
+import { Building2, Target, Users, Mail } from "lucide-react";
 
 const iconMap = {
   business: Building2,
@@ -14,7 +8,7 @@ const iconMap = {
   mail: Mail,
 };
 
-const StatCard = ({ title, value, change, description, icon }) => {
+const StatCard = ({ title, value, description, icon }) => {
   const Icon = iconMap[icon] || Building2;
 
   return (
@@ -31,11 +25,6 @@ const StatCard = ({ title, value, change, description, icon }) => {
       </div>
 
       <div className="stat-card-bottom">
-        <span className="stat-change">
-          <TrendingUp size={14} />
-          {change}
-        </span>
-
         <span className="stat-description">{description}</span>
       </div>
     </div>

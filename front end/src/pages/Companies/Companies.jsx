@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import "./Companies.css";
 import {
   Search,
   Building2,
@@ -9,11 +10,16 @@ import {
   Users,
   Target,
 } from "lucide-react";
-
-import { companyService } from "../../services/mock/companyService";
+import { discoveryService } from "../../services/api/discoveryService";
+import { companyService } from "../../services/api/companyService";
+import { useCampaign } from "../../context/CampaignContext";
 
 const Companies = () => {
   const navigate = useNavigate();
+  const { selectedCampaignId } = useCampaign();
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [discoveryMessage, setDiscoveryMessage] = useState("");
+  const [discoveryError, setDiscoveryError] = useState("");
 
   const [companies, setCompanies] = useState([]);
   const [search, setSearch] = useState("");
@@ -21,12 +27,66 @@ const Companies = () => {
 
   useEffect(() => {
     const loadCompanies = async () => {
-      const data = await companyService.getCompanies();
-      setCompanies(data);
+      if (!selectedCampaignId || selectedCampaignId === "all") {
+        setCompanies([]);
+        return;
+      }
+
+      try {
+        const data = await companyService.getCompaniesByCampaign(
+          selectedCampaignId
+        );
+        setCompanies(data);
+      } catch (error) {
+        console.error("Failed to load campaign companies:", error);
+        setCompanies([]);
+      }
     };
 
     loadCompanies();
-  }, []);
+  }, [selectedCampaignId]);
+  const handleDiscoverCompanies = async () => {
+  if (!selectedCampaignId || selectedCampaignId === "all") {
+    setDiscoveryError("Please select a campaign first.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "This will perform a live Prospeo search and may consume API credits. Do you want to continue?"
+  );
+
+  if (!confirmed) return;
+
+  setIsDiscovering(true);
+  setDiscoveryMessage("");
+  setDiscoveryError("");
+
+  try {
+    const result = await discoveryService.discoverCompanies(
+      selectedCampaignId
+    );
+
+    const updatedCompanies =
+      await companyService.getCompaniesByCampaign(selectedCampaignId);
+
+    setCompanies(updatedCompanies);
+
+    const storage = result.storage_result;
+
+    setDiscoveryMessage(
+      `Discovery completed! Received ${storage.total_received} companies, saved ${storage.new_companies_saved} new companies, and created ${storage.new_campaign_links} campaign associations.`
+    );
+  } catch (error) {
+    console.error("Company discovery failed:", error);
+
+    setDiscoveryError(
+      error.response?.data?.detail ||
+      "Company discovery failed. Please try again."
+    );
+  } finally {
+    setIsDiscovering(false);
+  }
+};
 
   const filteredCompanies = useMemo(() => {
     return companies.filter((company) => {
@@ -35,8 +95,13 @@ const Companies = () => {
         company.location.toLowerCase().includes(search.toLowerCase()) ||
         company.industry.toLowerCase().includes(search.toLowerCase());
 
-      const matchesStatus =
-        statusFilter === "All" || company.status === statusFilter;
+        const displayedStatus =
+          company.eligibilityStatus === "Ineligible"
+            ? "Ineligible"
+            : company.status;
+
+        const matchesStatus =
+          statusFilter === "All" || displayedStatus === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
@@ -60,7 +125,26 @@ const Companies = () => {
             Discover, research and manage your potential clients.
           </p>
         </div>
+
+        <button
+          className="discover-companies-button"
+          onClick={handleDiscoverCompanies}
+          disabled={isDiscovering || !selectedCampaignId || selectedCampaignId === "all"}
+        >
+          {isDiscovering ? "Discovering..." : "Discover Companies"}
+        </button>
       </div>
+      {discoveryMessage && (
+        <div className="discovery-success">
+          {discoveryMessage}
+        </div>
+      )}
+
+      {discoveryError && (
+        <div className="discovery-error">
+          {discoveryError}
+        </div>
+      )}
 
       <div className="company-summary">
         <div>
@@ -100,7 +184,8 @@ const Companies = () => {
             <option value="All">All statuses</option>
             <option value="Qualified">Qualified</option>
             <option value="Researching">Researching</option>
-            <option value="New">New</option>
+            <option value="Discovered">Discovered</option>
+            <option value="Ineligible">Ineligible</option>
           </select>
         </div>
 
@@ -141,7 +226,7 @@ const Companies = () => {
 
                   <td>
                     <div className="score-cell">
-                      <strong>{company.score}</strong>
+                      <strong>{company.score ?? "—"}</strong>
                       <span>/100</span>
                     </div>
                   </td>
@@ -149,14 +234,18 @@ const Companies = () => {
                   <td>
                     <span
                       className={`status-badge ${
-                        company.status === "Qualified"
+                        company.eligibilityStatus === "Ineligible"
+                          ? "status-ineligible"
+                          : company.status === "Qualified"
                           ? "status-qualified"
                           : company.status === "Researching"
                           ? "status-researching"
                           : "status-new"
                       }`}
                     >
-                      {company.status}
+                      {company.eligibilityStatus === "Ineligible"
+                        ? "Ineligible"
+                        : company.status}
                     </span>
                   </td>
 

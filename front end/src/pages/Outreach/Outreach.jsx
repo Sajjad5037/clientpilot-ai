@@ -12,7 +12,7 @@ import {
   FileText,
 } from "lucide-react";
 
-import { outreachService } from "../../services/mock/outreachService";
+import { outreachService } from "../../services/api/outreachService";
 
 const Outreach = () => {
   const navigate = useNavigate();
@@ -30,13 +30,43 @@ const Outreach = () => {
 
   useEffect(() => {
     const loadOutreach = async () => {
-      const [draftData, statsData] = await Promise.all([
-        outreachService.getDrafts(),
-        outreachService.getOutreachStats(),
-      ]);
+      try {
+        const draftData = await outreachService.getDrafts();
 
-      setDrafts(draftData);
-      setStats(statsData);
+        const formattedDrafts = draftData.map((draft) => ({
+          id: draft.id,
+          company: draft.company_name,
+          contact: draft.contact_name,
+          email: draft.contact_email,
+          subject: draft.subject,
+          body: draft.body,
+          originalSubject: draft.original_subject,
+          originalBody: draft.original_body,
+          status: draft.status,
+          createdAt: draft.created_at
+            ? new Date(draft.created_at).toLocaleDateString()
+            : "",
+        }));
+
+        setDrafts(formattedDrafts);
+
+        setStats({
+          total: formattedDrafts.length,
+          pendingApproval: formattedDrafts.filter(
+            (draft) =>
+              draft.status === "Draft" ||
+              draft.status === "Pending Approval"
+          ).length,
+          approved: formattedDrafts.filter(
+            (draft) => draft.status === "Approved"
+          ).length,
+          sent: formattedDrafts.filter(
+            (draft) => draft.status === "Sent"
+          ).length,
+        });
+      } catch (error) {
+        console.error("Failed to load outreach drafts:", error);
+      }
     };
 
     loadOutreach();

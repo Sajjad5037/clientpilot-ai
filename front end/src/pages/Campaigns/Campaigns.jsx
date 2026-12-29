@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { campaignService } from "../../services/api/campaignService";
+import { companyService } from "../../services/api/companyService";
+import { useCampaign } from "../../context/CampaignContext";
+
+
 
 const initialForm = {
   name: "",
@@ -31,17 +35,52 @@ const Campaigns = () => {
   const [formData, setFormData] = useState(initialForm);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [portfolioProjects, setPortfolioProjects] = useState([]);
 
   const navigate = useNavigate();
+  const { selectedCampaignId } = useCampaign();
+
+const visibleCampaigns =
+  selectedCampaignId === "all"
+    ? campaigns
+    : campaigns.filter(
+        (campaign) =>
+          campaign.id === Number(selectedCampaignId)
+      );
 
   const loadCampaigns = async () => {
     try {
       setLoading(true);
-      const data = await campaignService.getCampaigns();
-      setCampaigns(data);
+
+      const campaignData = await campaignService.getCampaigns();
+
+      const campaignsWithMetrics = await Promise.all(
+        campaignData.map(async (campaign) => {
+          const companies = await companyService.getCompaniesByCampaign(
+            campaign.id
+          );
+
+          return {
+            ...campaign,
+            companiesDiscovered: companies.length,
+
+            qualifiedOpportunities: companies.filter(
+              (company) =>
+                company.qualificationStatus === "Qualified"
+            ).length,
+
+            contactsIdentified: 0,
+            outreachPending: 0,
+          };
+        })
+      );
+
+      setCampaigns(campaignsWithMetrics);
+
     } catch (err) {
       setError("Unable to load campaigns. Please try again.");
       console.error("Error loading campaigns:", err);
+
     } finally {
       setLoading(false);
     }
@@ -49,6 +88,18 @@ const Campaigns = () => {
 
   useEffect(() => {
     loadCampaigns();
+  }, []);
+  useEffect(() => {
+    const loadPortfolioProjects = async () => {
+      try {
+        const projects = await campaignService.getPortfolioProjects();
+        setPortfolioProjects(projects);
+      } catch (err) {
+        console.error("Failed to load portfolio projects:", err);
+      }
+    };
+
+    loadPortfolioProjects();
   }, []);
 
   const handleChange = (event) => {
@@ -86,7 +137,7 @@ const Campaigns = () => {
       location: campaign.location || "",
       targetBusinesses: (campaign.targetBusinesses || []).join(", "),
       services: (campaign.services || []).join(", "),
-      portfolioProjects: (campaign.portfolioProjects || []).join(", "),
+      portfolioProjects: campaign.portfolioProjects?.[0] || "",
     });
 
     setError("");
@@ -116,9 +167,8 @@ const Campaigns = () => {
         .map((item) => item.trim())
         .filter(Boolean),
       portfolioProjects: formData.portfolioProjects
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
+        ? [formData.portfolioProjects]
+        : [],
     };
 
     try {
@@ -177,20 +227,20 @@ const Campaigns = () => {
       <div className="campaign-summary">
         <div>
           <span>Total Campaigns</span>
-          <strong>{campaigns.length}</strong>
+          <strong>{visibleCampaigns.length}</strong>
         </div>
 
         <div>
           <span>Active Campaigns</span>
           <strong>
-            {campaigns.filter((c) => c.status === "Active").length}
+            {visibleCampaigns.filter((c) => c.status === "Active").length}
           </strong>
         </div>
 
         <div>
           <span>Target Markets</span>
           <strong>
-            {new Set(campaigns.map((c) => c.industry)).size}
+            {new Set(visibleCampaigns.map((c) => c.industry)).size}
           </strong>
         </div>
       </div>
@@ -213,7 +263,7 @@ const Campaigns = () => {
         </div>
       ) : (
         <div className="campaign-list">
-          {campaigns.map((campaign) => (
+          {visibleCampaigns.map((campaign) => (
             <div className="campaign-card" key={campaign.id}>
 
               <div className="campaign-card-header">
@@ -408,15 +458,23 @@ const Campaigns = () => {
                 </div>
 
                 <div className="form-field full-width">
-                  <label>Relevant Portfolio Projects</label>
-                  <textarea
+                  <label>Relevant Portfolio Project</label>
+
+                  <select
                     name="portfolioProjects"
                     value={formData.portfolioProjects}
                     onChange={handleChange}
-                    placeholder="Gem Kids Academy, EnglishPrep AI"
-                    rows={2}
-                  />
-                  <small>Separate project names with commas.</small>
+                  >
+                    <option value="">Select a portfolio project</option>
+
+                    {portfolioProjects.map((project) => (
+                      <option key={project} value={project}>
+                        {project}
+                      </option>
+                    ))}
+                  </select>
+
+                  <small>Select one project that best matches this campaign.</small>
                 </div>
 
               </div>

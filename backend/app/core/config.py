@@ -10,6 +10,14 @@ class Settings:
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
+    CLIENTPILOT_ACCESS_PASSWORD: str = os.getenv(
+        "CLIENTPILOT_ACCESS_PASSWORD",
+        ""
+    )
+    CLIENTPILOT_ACCESS_PASSWORD: str = os.getenv(
+        "CLIENTPILOT_ACCESS_PASSWORD",
+        ""
+    )
     SECRET_KEY: str = os.getenv("SECRET_KEY", "")
     GMAIL_TOKEN_ENCRYPTION_KEY: str = os.getenv(
         "GMAIL_TOKEN_ENCRYPTION_KEY",

@@ -363,7 +363,7 @@ class ContactDiscoveryService:
             agent_name="Contact Discovery Agent",
             campaign_id=campaign_id,
             company_id=company_id,
-            task="Find one suitable decision-maker and verified email",
+            task="Find one suitable decision-maker and, when available, a verified email",
             status="Running",
             started_at=now,
         )
@@ -415,9 +415,8 @@ class ContactDiscoveryService:
                 )
 
             # 4. Build company-specific search filters.
-            filters = self.build_person_search_filters(
-                company
-            )
+            filters = self.build_person_search_filters(company)
+
             print("PROSPEO PERSON SEARCH FILTERS:", filters)
 
             # 5. Search Prospeo.
@@ -429,13 +428,13 @@ class ContactDiscoveryService:
 
             if dry_run:
                 execution.status = "Completed"
-                execution.completed_at = datetime.now(
-                    timezone.utc
-                )
+                execution.completed_at = datetime.now(timezone.utc)
+
                 execution.duration_seconds = round(
                     perf_counter() - start_time,
                     2,
                 )
+
                 execution.result_summary = (
                     "Contact Discovery dry-run completed. "
                     "No Prospeo API request was sent."
@@ -458,8 +457,7 @@ class ContactDiscoveryService:
                     "execution_id": execution.id,
                 }
 
-
-            # 6. Select up to three suitable candidates.
+            # 6. Select suitable contact candidates.
             candidates = self.select_contact_candidate(search_result)
 
             if not candidates:
@@ -469,6 +467,7 @@ class ContactDiscoveryService:
 
             selected_candidate = None
             selected_enriched_result = None
+
             fallback_candidate = None
             fallback_enriched_result = None
 
@@ -478,7 +477,6 @@ class ContactDiscoveryService:
             for candidate in candidates:
                 person_id = candidate["person_id"]
 
-                # Respect Prospeo's limit of one enrichment request per second.
                 if enrichment_attempts:
                     sleep(1.1)
 
@@ -488,6 +486,7 @@ class ContactDiscoveryService:
                         only_verified_email=False,
                         dry_run=False,
                     )
+
                 except Exception as error:
                     enrichment_attempts.append({
                         "person_id": person_id,
@@ -496,7 +495,7 @@ class ContactDiscoveryService:
                     })
                     continue
 
-                if enriched_result.get("error"):
+                if not enriched_result or enriched_result.get("error"):
                     enrichment_attempts.append({
                         "person_id": person_id,
                         "status": "ENRICHMENT_FAILED",
@@ -507,7 +506,10 @@ class ContactDiscoveryService:
                 email_data = person.get("email") or {}
 
                 email = email_data.get("email")
-                email_status = (email_data.get("status") or "").upper()
+                email_status = (
+                    email_data.get("status") or ""
+                ).upper()
+
                 email_revealed = email_data.get("revealed", False)
 
                 enrichment_attempts.append({
@@ -516,13 +518,13 @@ class ContactDiscoveryService:
                     "email_revealed": bool(email_revealed),
                 })
 
-                # Keep the first successfully enriched candidate as fallback.
+                # Preserve the first successfully enriched candidate.
+                # This candidate will be used if no verified email is found.
                 if fallback_candidate is None:
                     fallback_candidate = candidate
                     fallback_enriched_result = enriched_result
 
-                # Only a verified and revealed email is currently
-                # considered a confirmed contact channel.
+                # Prefer a candidate with a verified and revealed email.
                 if (
                     email
                     and email_status == "VERIFIED"
@@ -532,16 +534,19 @@ class ContactDiscoveryService:
                     selected_enriched_result = enriched_result
                     break
 
-            # 8. Do not save a contact without a verified, revealed email.
+            # 8. Use the fallback if no verified email was found.
+            if selected_candidate is None:
+                selected_candidate = fallback_candidate
+                selected_enriched_result = fallback_enriched_result
+
+            # Fail only when no candidate could be enriched.
             if selected_candidate is None:
                 raise ValueError(
-                    "No verified email was found for any of the "
-                    "contact candidates. No contact record was saved."
+                    "Contact candidates were found, but none could "
+                    "be enriched successfully. No contact record was saved."
                 )
 
-
-
-            # 9. Save only one contact for this company and campaign.
+            # 9. Save one contact for this company and campaign.
             contact = self.save_contact(
                 db=db,
                 campaign_company=campaign_company,
@@ -549,8 +554,6 @@ class ContactDiscoveryService:
                 enriched_result=selected_enriched_result,
                 execution=execution,
             )
-
-
 
             # 10. Complete execution.
             execution.status = "Completed"
@@ -590,9 +593,6 @@ class ContactDiscoveryService:
                 },
             }
 
-
-
-
             db.commit()
             db.refresh(contact)
             db.refresh(execution)
@@ -622,13 +622,13 @@ class ContactDiscoveryService:
 
                 if execution:
                     execution.status = "Failed"
-                    execution.completed_at = datetime.now(
-                        timezone.utc
-                    )
+                    execution.completed_at = datetime.now(timezone.utc)
+
                     execution.duration_seconds = round(
                         perf_counter() - start_time,
                         2,
                     )
+
                     execution.error_message = str(exc)
 
                     db.commit()
@@ -640,7 +640,7 @@ class ContactDiscoveryService:
                         message="Contact Discovery execution failed.",
                         level="ERROR",
                         details={
-                            "error": str(exc)
+                            "error": str(exc),
                         },
                     )
 

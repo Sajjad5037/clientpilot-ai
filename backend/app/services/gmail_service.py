@@ -1,13 +1,18 @@
 
 import secrets
 from datetime import datetime, timedelta, timezone
-
+import base64
+from email.message import EmailMessage
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 from sqlalchemy.orm import Session
-
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request as GoogleAuthRequest
 from app.core.config import settings
-from app.core.security import encrypt_gmail_token
+from app.core.security import (
+    encrypt_gmail_token,
+    decrypt_gmail_token,
+)
 from app.db.models import GmailConnection, GmailOAuthState
 
 
@@ -19,6 +24,121 @@ GMAIL_SCOPES = [
 
 OAUTH_STATE_EXPIRY_MINUTES = 10
 
+
+def send_gmail_message(
+    db: Session,
+    connection: GmailConnection,
+    recipient: str,
+    subject: str,
+    body: str,
+) -> dict:
+    """
+    Send an email through the authenticated Gmail account.
+    """
+
+    credentials = get_gmail_credentials(db, connection)
+
+    gmail_service = build(
+        "gmail",
+        "v1",
+        credentials=credentials,
+        cache_discovery=False,
+    )
+
+    message = EmailMessage()
+    message["To"] = recipient
+    message["From"] = connection.email_address
+    message["Subject"] = subject
+    message.set_content(body)
+
+    encoded_message = base64.urlsafe_b64encode(
+        message.as_bytes()
+    ).decode("utf-8")
+
+    result = (
+        gmail_service.users()
+        .messages()
+        .send(
+            userId="me",
+            body={"raw": encoded_message},
+        )
+        .execute()
+    )
+
+    return {
+        "success": True,
+        "message_id": result["id"],
+        "thread_id": result["threadId"],
+    }
+
+def get_gmail_profile(
+    db: Session,
+    connection: GmailConnection,
+) -> dict:
+    """
+    Retrieve the authenticated Gmail user's profile.
+    """
+
+    credentials = get_gmail_credentials(db, connection)
+
+    gmail_service = build(
+        "gmail",
+        "v1",
+        credentials=credentials,
+        cache_discovery=False,
+    )
+
+    profile = (
+        gmail_service.users()
+        .getProfile(userId="me")
+        .execute()
+    )
+
+    return {
+        "email_address": profile["emailAddress"],
+        "messages_total": profile["messagesTotal"],
+        "threads_total": profile["threadsTotal"],
+    }
+
+def get_gmail_credentials(
+    db: Session,
+    connection: GmailConnection,
+) -> Credentials:
+    """
+    Retrieve valid Google credentials using the saved refresh token.
+    Refresh the access token when necessary.
+    """
+
+    refresh_token = decrypt_gmail_token(
+        connection.refresh_token_encrypted
+    )
+
+    access_token = (
+        decrypt_gmail_token(connection.access_token_encrypted)
+        if connection.access_token_encrypted
+        else None
+    )
+
+    credentials = Credentials(
+        token=access_token,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=settings.GOOGLE_CLIENT_ID,
+        client_secret=settings.GOOGLE_CLIENT_SECRET,
+        scopes=connection.scopes.split() if connection.scopes else GMAIL_SCOPES,
+    )
+
+    if not credentials.valid:
+        credentials.refresh(GoogleAuthRequest())
+
+        connection.access_token_encrypted = encrypt_gmail_token(
+            credentials.token
+        )
+        connection.token_expiry = credentials.expiry
+
+        db.commit()
+
+    return credentials
 
 def get_google_oauth_flow(redirect_uri: str) -> Flow:
     """
@@ -45,15 +165,19 @@ def get_google_oauth_flow(redirect_uri: str) -> Flow:
     )
 
 
-def create_oauth_state(db: Session) -> str:
+def create_oauth_state(
+    db: Session,
+    code_verifier: str,
+) -> str:
     """
-    Generate and persist a short-lived OAuth state value.
+    Generate and persist a short-lived OAuth state and PKCE verifier.
     """
 
     state = secrets.token_urlsafe(32)
 
     oauth_state = GmailOAuthState(
         state=state,
+        code_verifier=code_verifier,
         expires_at=datetime.now(timezone.utc)
         + timedelta(minutes=OAUTH_STATE_EXPIRY_MINUTES),
     )
@@ -64,15 +188,20 @@ def create_oauth_state(db: Session) -> str:
     return state
 
 
-def consume_oauth_state(db: Session, state: str) -> bool:
-    """
-    Validate and consume an OAuth state value.
 
+def consume_oauth_state(
+    db: Session,
+    state: str,
+) -> str | None:
+    """
+    Validate and consume an OAuth state.
+
+    Returns its PKCE verifier if valid.
     A state can only be used once and must not be expired.
     """
 
     if not state:
-        return False
+        return None
 
     oauth_state = (
         db.query(GmailOAuthState)
@@ -82,24 +211,25 @@ def consume_oauth_state(db: Session, state: str) -> bool:
     )
 
     if not oauth_state:
-        return False
+        return None
 
     now = datetime.now(timezone.utc)
     expires_at = oauth_state.expires_at
 
-    # Handle databases that return naive datetime values.
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
 
     if expires_at <= now:
         db.delete(oauth_state)
         db.commit()
-        return False
+        return None
+
+    code_verifier = oauth_state.code_verifier
 
     db.delete(oauth_state)
     db.commit()
 
-    return True
+    return code_verifier
 
 
 def generate_authorization_url(
@@ -107,18 +237,24 @@ def generate_authorization_url(
     redirect_uri: str,
 ) -> str:
     """
-    Generate the Google authorization URL.
+    Generate Google authorization URL and persist its PKCE verifier.
     """
 
-    state = create_oauth_state(db)
-
     flow = get_google_oauth_flow(redirect_uri)
+
+    flow.code_verifier = secrets.token_urlsafe(64)
+
+    state = create_oauth_state(
+        db=db,
+        code_verifier=flow.code_verifier,
+    )
 
     authorization_url, _ = flow.authorization_url(
         access_type="offline",
         include_granted_scopes="true",
         prompt="consent",
         state=state,
+        code_challenge_method="S256",
     )
 
     return authorization_url
@@ -128,24 +264,21 @@ def exchange_authorization_code(
     authorization_code: str,
     redirect_uri: str,
     state: str,
+    code_verifier: str,
 ) -> dict:
     """
-    Exchange Google's authorization code for OAuth credentials.
+    Exchange Google's authorization code using the original PKCE verifier.
     """
 
     flow = get_google_oauth_flow(redirect_uri)
+
+    flow.code_verifier = code_verifier
 
     flow.fetch_token(
         code=authorization_code,
     )
 
     credentials = flow.credentials
-
-    if not credentials.refresh_token:
-        raise ValueError(
-            "Google did not return a refresh token. "
-            "Please reconnect with consent."
-        )
 
     gmail_service = build(
         "gmail",

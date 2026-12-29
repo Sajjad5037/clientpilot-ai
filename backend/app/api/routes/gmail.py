@@ -1,10 +1,10 @@
 
 from urllib.parse import parse_qs, urlparse
-
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
-
+from app.schemas.gmail import GmailSendRequest
 from app.core.config import settings
 from app.db.session import get_db
 from app.db.models import GmailConnection
@@ -13,17 +13,54 @@ from app.services.gmail_service import (
     consume_oauth_state,
     exchange_authorization_code,
     save_gmail_connection,
+    send_gmail_message,
 )
-
-
+from app.core.auth import verify_clientpilot_session
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 OAUTH_STATE_COOKIE = "gmail_oauth_state"
 
+@router.post("/send")
+def send_gmail(
+    payload: GmailSendRequest,
+    db: Session = Depends(get_db),
+    authenticated: bool = Depends(verify_clientpilot_session),
+):
+    connection = (
+        db.query(GmailConnection)
+        .filter(GmailConnection.is_active.is_(True))
+        .first()
+    )
 
+    if not connection:
+        raise HTTPException(
+            status_code=400,
+            detail="No active Gmail connection found.",
+        )
+
+    try:
+        return send_gmail_message(
+            db=db,
+            connection=connection,
+            recipient=str(payload.recipient),
+            subject=payload.subject,
+            body=payload.body,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    except Exception:
+        logger.exception("Unexpected error while sending Gmail message")
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to send Gmail message.",
+        )
 @router.get("/connect")
 def connect_gmail(
     db: Session = Depends(get_db),
+    authenticated: bool = Depends(verify_clientpilot_session),
 ):
     try:
         authorization_url = generate_authorization_url(
@@ -55,6 +92,7 @@ def connect_gmail(
         return response
 
     except Exception:
+        logger.exception("Unexpected error while starting Gmail OAuth")
         raise HTTPException(
             status_code=500,
             detail="Unable to start Gmail authorization.",
@@ -96,17 +134,24 @@ def gmail_oauth_callback(
                 detail="OAuth state validation failed.",
             )
 
-        if not consume_oauth_state(db, state):
+        
+        code_verifier = consume_oauth_state(db, state)
+
+        if not code_verifier:
             raise HTTPException(
                 status_code=400,
-                detail="OAuth state is invalid or expired.",
+                detail="OAuth state validation failed.",
             )
 
+
+        
         token_data = exchange_authorization_code(
             authorization_code=code,
             redirect_uri=settings.GOOGLE_REDIRECT_URI,
             state=state,
+            code_verifier=code_verifier,
         )
+
 
         connection = save_gmail_connection(
             db=db,
@@ -135,6 +180,7 @@ def gmail_oauth_callback(
         )
 
     except Exception:
+        logger.exception("Unexpected error during Gmail OAuth callback")
         raise HTTPException(
             status_code=500,
             detail="Unable to complete Gmail authorization.",
@@ -144,6 +190,7 @@ def gmail_oauth_callback(
 @router.get("/status")
 def get_gmail_status(
     db: Session = Depends(get_db),
+    authenticated: bool = Depends(verify_clientpilot_session),
 ):
     connection = (
         db.query(GmailConnection)
@@ -166,6 +213,7 @@ def get_gmail_status(
 @router.post("/disconnect")
 def disconnect_gmail(
     db: Session = Depends(get_db),
+    authenticated: bool = Depends(verify_clientpilot_session),
 ):
     connection = (
         db.query(GmailConnection)

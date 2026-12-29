@@ -9,11 +9,107 @@ from app.db.models import (
     CampaignCompany,
     Company,
     Campaign,
+    GmailConnection,
 )
+from app.services.gmail_service import send_gmail_message
 from app.services.outreach_service import OutreachAgentService
 
 
 router = APIRouter()
+
+@router.post("/drafts/{draft_id}/send")
+def send_outreach_draft(
+    draft_id: int,
+    db: Session = Depends(get_db),
+):
+    # Retrieve the outreach draft
+    draft = (
+        db.query(OutreachDraft)
+        .filter(OutreachDraft.id == draft_id)
+        .first()
+    )
+
+    if not draft:
+        raise HTTPException(
+            status_code=404,
+            detail="Outreach draft not found.",
+        )
+
+    # Only approved drafts can be sent
+    if draft.status != "Approved":
+        raise HTTPException(
+            status_code=400,
+            detail="Only approved drafts can be sent.",
+        )
+
+    # Retrieve the recipient
+    contact = (
+        db.query(Contact)
+        .filter(Contact.id == draft.contact_id)
+        .first()
+    )
+
+    if not contact or not contact.email:
+        raise HTTPException(
+            status_code=400,
+            detail="Recipient email address not found.",
+        )
+
+    # Retrieve the active Gmail connection
+    connection = (
+        db.query(GmailConnection)
+        .filter(GmailConnection.is_active.is_(True))
+        .first()
+    )
+
+    if not connection:
+        raise HTTPException(
+            status_code=400,
+            detail="No active Gmail connection found.",
+        )
+
+    try:
+        # Send the email through Gmail
+        result = send_gmail_message(
+            db=db,
+            connection=connection,
+            recipient=contact.email,
+            subject=draft.subject,
+            body=draft.body,
+        )
+
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=502,
+                detail="Gmail did not confirm successful delivery.",
+            )
+
+        # Update the draft status after successful sending
+        draft.status = "Sent"
+
+        db.commit()
+        db.refresh(draft)
+
+        return {
+            "success": True,
+            "message": "Outreach email sent successfully.",
+            "draft_id": draft.id,
+            "recipient": contact.email,
+            "message_id": result["message_id"],
+            "thread_id": result["thread_id"],
+            "status": draft.status,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to send outreach email.",
+        )
+
 @router.patch("/drafts/{draft_id}")
 def update_outreach_draft(
     draft_id: int,

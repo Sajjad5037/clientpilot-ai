@@ -50,6 +50,8 @@ class ProspeoClient:
                 timeout=30,
             )
 
+            response.raise_for_status()
+
             result = response.json()
 
             if result.get("error"):
@@ -63,12 +65,10 @@ class ProspeoClient:
                     }
 
                 raise RuntimeError(
-                    result.get("filter_error")
-                    or error_code
-                    or "Prospeo person search failed"
+                    f"Prospeo returned an application error. "
+                    f"Code: {error_code}. "
+                    f"Details: {result.get('filter_error') or result}"
                 )
-
-            response.raise_for_status()
 
 
 
